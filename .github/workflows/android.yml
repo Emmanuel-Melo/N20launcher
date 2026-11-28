@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -29,12 +32,46 @@ jobs:
           gradle-version: "8.7"
 
       - name: Compilar APK (debug e release)
-        run: gradle assembleDebug assembleRelease --no-daemon --stacktrace
+        env:
+          # Opcional: chave de assinatura fixa (permite atualizar o app sem desinstalar).
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export SIGNING_STORE_FILE="$RUNNER_TEMP/release.jks"
+            echo "Assinando com a chave fixa do repositório"
+          else
+            echo "Sem chave fixa: assinando com chave de debug temporária"
+          fi
+          gradle assembleDebug assembleRelease \
+            -PciVersionCode=${{ github.run_number }} \
+            --no-daemon --stacktrace
 
-      - name: Publicar APKs
+      - name: Preparar arquivos
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/N20launcher.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/N20launcher-debug.apk
+
+      - name: Publicar artefatos
         uses: actions/upload-artifact@v4
         with:
           name: TvBoxLauncher-apk
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/release/*.apk
+          path: dist/*.apk
+
+      - name: Publicar Release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: N20launcher 1.0.${{ github.run_number }}
+          make_latest: true
+          body: |
+            Versão 1.0.${{ github.run_number }} gerada automaticamente a partir do commit ${{ github.sha }}.
+
+            **Baixe `N20launcher.apk`** abaixo e instale no Galaxy Note 20.
+            Link fixo da versão mais recente: https://github.com/${{ github.repository }}/releases/latest
+          files: dist/N20launcher.apk

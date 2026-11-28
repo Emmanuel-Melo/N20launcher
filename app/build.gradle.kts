@@ -3,6 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Número da versão: no GitHub Actions vem do número da execução (-PciVersionCode=N).
+val ciVersionCode = (project.findProperty("ciVersionCode") as String?)?.toIntOrNull() ?: 1
+
+// Chave de assinatura fixa (opcional), fornecida pelo workflow via variáveis de ambiente.
+val signingStoreFile = System.getenv("SIGNING_STORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+
 android {
     namespace = "com.tvbox.launcher"
     compileSdk = 34
@@ -11,8 +17,19 @@ android {
         applicationId = "com.tvbox.launcher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = ciVersionCode
+        versionName = "1.0.$ciVersionCode"
+    }
+
+    signingConfigs {
+        if (signingStoreFile != null) {
+            create("fixed") {
+                storeFile = signingStoreFile
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -22,8 +39,15 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Assina o release com a chave de debug para permitir instalação direta.
-            signingConfig = signingConfigs.getByName("debug")
+            // Usa a chave fixa quando existir; senão, a chave de debug (instalação direta).
+            signingConfig = if (signingStoreFile != null) {
+                signingConfigs.getByName("fixed")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
+        debug {
+            if (signingStoreFile != null) signingConfig = signingConfigs.getByName("fixed")
         }
     }
 

@@ -4,18 +4,28 @@ Launcher em Kotlin que transforma o Note 20 (One UI / Android 13) num TV Box:
 grade de apps navegável por controle remoto/D-Pad, Modo TV 1080p sem barras pretas,
 e um painel web na porta 8080 para ver e controlar a tela pelo navegador de outro celular.
 
+## Baixar o APK
+
+Cada alteração na branch `main` gera uma **Release** com o APK pronto:
+
+**https://github.com/Emmanuel-Melo/N20launcher/releases/latest** → baixe `N20launcher.apk`.
+
+Não precisa de login no GitHub. O número da versão (1.0.N) sobe a cada compilação.
+
 ## Compilar na nuvem (GitHub Actions)
 
-1. Crie um repositório no GitHub e envie todo o conteúdo desta pasta.
-2. O workflow `.github/workflows/android.yml` roda sozinho a cada push
-   (ou manualmente em **Actions → Build APK → Run workflow**).
-3. Ao terminar, baixe o artefato **TvBoxLauncher-apk** (debug e release, ambos assinados com a chave de debug).
-
-O workflow usa JDK 17 e Gradle 8.7 instalados pela action `gradle/actions/setup-gradle`,
-portanto não é necessário o `gradle-wrapper.jar` no repositório. Para usar `./gradlew` localmente,
-execute uma vez `gradle wrapper --gradle-version 8.7`.
+O workflow `.github/workflows/android.yml` roda a cada push (ou em **Actions → Build APK → Run workflow**)
+com JDK 17 e Gradle 8.7, publica os APKs como artefato e, na `main`, cria a Release.
 
 Versões: Gradle 8.7 · AGP 8.5.2 · Kotlin 1.9.24 · compileSdk/targetSdk 34 · minSdk 26.
+
+### Assinatura fixa (para atualizar sem desinstalar)
+
+Sem configuração, cada compilação é assinada com uma chave de debug nova, e o Android
+exige desinstalar a versão anterior antes de instalar a nova. Para atualizar por cima,
+cadastre em **Settings → Secrets and variables → Actions** os secrets
+`SIGNING_KEYSTORE_BASE64` (arquivo .jks em base64), `SIGNING_STORE_PASSWORD`,
+`SIGNING_KEY_ALIAS` e `SIGNING_KEY_PASSWORD`.
 
 ## Configuração no Note 20 (uma vez)
 
