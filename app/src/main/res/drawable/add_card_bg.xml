@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cartão "+ Adicionar App": translúcido com borda tracejada. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_activated="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#1FFFFFFF" />
+            <stroke
+                android:width="2dp"
+                android:color="#F2FFFFFF"
+                android:dashWidth="10dp"
+                android:dashGap="6dp" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#0DFFFFFF" />
+            <stroke
+                android:width="2dp"
+                android:color="#59FFFFFF"
+                android:dashWidth="10dp"
+                android:dashGap="6dp" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+</selector>

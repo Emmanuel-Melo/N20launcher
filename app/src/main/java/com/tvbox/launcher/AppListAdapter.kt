@@ -1,11 +1,11 @@
 package com.tvbox.launcher
 
-import android.content.ComponentName
 import android.graphics.drawable.Drawable
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.view.isVisible
@@ -14,93 +14,76 @@ import androidx.recyclerview.widget.RecyclerView
 data class AppEntry(
     val label: String,
     val packageName: String,
-    val activityName: String,
-    val icon: Drawable
-) {
-    val component: ComponentName get() = ComponentName(packageName, activityName)
-    val key: String get() = "$packageName/$activityName"
-}
+    val icon: Drawable,
+    val banner: Drawable?
+)
 
-/** Seção da grade em que um app está sendo exibido. */
-enum class Section { FAVORITE, ALL, HIDDEN }
-
-sealed class GridItem {
-    abstract val id: String
+/** Itens da grade: os apps escolhidos e, por último, o cartão "+ Adicionar App". */
+sealed class HomeItem {
+    abstract val stableId: Long
     abstract val signature: String
 
-    data class Header(val title: String, val subtitle: String?) : GridItem() {
-        override val id: String get() = "header:$title"
-        override val signature: String get() = "$id|${subtitle.orEmpty()}"
+    data class App(val entry: AppEntry) : HomeItem() {
+        override val stableId: Long get() = entry.packageName.hashCode().toLong()
+        override val signature: String get() = "${entry.packageName}|${entry.label}"
     }
 
-    data class App(val entry: AppEntry, val section: Section) : GridItem() {
-        override val id: String get() = "${section.name}:${entry.key}"
-        override val signature: String get() = "$id|${entry.label}"
+    object Add : HomeItem() {
+        override val stableId: Long get() = Long.MAX_VALUE
+        override val signature: String get() = "+add"
     }
 }
 
-class AppListAdapter(
-    private val onClick: (AppEntry, Section) -> Unit,
-    private val onLongClick: (AppEntry, Section, Int) -> Unit
+class HomeGridAdapter(
+    private val onAppClick: (AppEntry) -> Unit,
+    private val onAppLongClick: (AppEntry, Int) -> Unit,
+    private val onAddClick: () -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     companion object {
-        private const val TYPE_HEADER = 0
-        private const val TYPE_APP = 1
-        private const val FOCUS_SCALE = 1.15f
+        private const val TYPE_APP = 0
+        private const val TYPE_ADD = 1
+        const val FOCUS_SCALE = 1.12f
+        const val FOCUS_DURATION_MS = 150L
+        private const val FOCUS_ELEVATION_DP = 16f
     }
 
-    private val items = mutableListOf<GridItem>()
+    private val items = mutableListOf<HomeItem>()
+    private val interpolator = DecelerateInterpolator()
 
     init {
         setHasStableIds(true)
     }
 
     /** Atualiza a grade somente se algo mudou (preserva o foco do D-Pad). */
-    fun submit(list: List<GridItem>): Boolean {
-        val oldSig = items.map { it.signature }
-        val newSig = list.map { it.signature }
-        if (oldSig == newSig) return false
+    fun submit(list: List<HomeItem>): Boolean {
+        if (items.map { it.signature } == list.map { it.signature }) return false
         items.clear()
         items.addAll(list)
         notifyDataSetChanged()
         return true
     }
 
-    fun isHeader(position: Int): Boolean = items.getOrNull(position) is GridItem.Header
-
-    fun positionOf(key: String, section: Section): Int = items.indexOfFirst {
-        it is GridItem.App && it.entry.key == key && it.section == section
+    fun positionOf(packageName: String): Int = items.indexOfFirst {
+        it is HomeItem.App && it.entry.packageName == packageName
     }
 
-    fun firstAppPosition(section: Section? = null): Int = items.indexOfFirst {
-        it is GridItem.App && (section == null || it.section == section)
-    }
+    fun addCardPosition(): Int = items.indexOfFirst { it is HomeItem.Add }
 
-    /** Posição de app mais próxima de [position] (usada após ocultar/desafixar). */
-    fun nearestAppPosition(position: Int): Int {
-        if (items.isEmpty()) return -1
-        val start = position.coerceIn(0, items.size - 1)
-        for (offset in 0 until items.size) {
-            val down = start + offset
-            if (down < items.size && items[down] is GridItem.App) return down
-            val up = start - offset
-            if (up >= 0 && items[up] is GridItem.App) return up
-        }
-        return -1
-    }
+    fun nearestPosition(position: Int): Int =
+        if (items.isEmpty()) -1 else position.coerceIn(0, items.size - 1)
 
-    override fun getItemId(position: Int): Long = items[position].id.hashCode().toLong()
+    override fun getItemId(position: Int): Long = items[position].stableId
 
     override fun getItemCount(): Int = items.size
 
     override fun getItemViewType(position: Int): Int =
-        if (items[position] is GridItem.Header) TYPE_HEADER else TYPE_APP
+        if (items[position] is HomeItem.Add) TYPE_ADD else TYPE_APP
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
-        return if (viewType == TYPE_HEADER) {
-            HeaderHolder(inflater.inflate(R.layout.item_section_header, parent, false))
+        return if (viewType == TYPE_ADD) {
+            AddHolder(inflater.inflate(R.layout.item_add_card, parent, false))
         } else {
             AppHolder(inflater.inflate(R.layout.item_app, parent, false))
         }
@@ -108,60 +91,92 @@ class AppListAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val item = items[position]) {
-            is GridItem.Header -> (holder as HeaderHolder).bind(item)
-            is GridItem.App -> (holder as AppHolder).bind(item)
+            is HomeItem.App -> (holder as AppHolder).bind(item.entry)
+            HomeItem.Add -> (holder as AddHolder).bind()
         }
     }
 
-    class HeaderHolder(view: View) : RecyclerView.ViewHolder(view) {
-        private val title: TextView = view.findViewById(R.id.sectionTitle)
-        private val subtitle: TextView = view.findViewById(R.id.sectionSubtitle)
-
-        fun bind(header: GridItem.Header) {
-            title.text = header.title
-            subtitle.text = header.subtitle.orEmpty()
-            subtitle.isVisible = !header.subtitle.isNullOrEmpty()
+    /**
+     * Foco estilo tvOS: o cartão cresce (1.12x em 150 ms), ganha sombra elevada e borda
+     * branca sutil (estado "activated"), e o nome aparece abaixo dele.
+     */
+    private fun applyFocus(
+        card: View,
+        label: TextView,
+        focused: Boolean,
+        animate: Boolean,
+        restLabelAlpha: Float
+    ) {
+        val scale = if (focused) FOCUS_SCALE else 1f
+        val z = if (focused) FOCUS_ELEVATION_DP * card.resources.displayMetrics.density else 0f
+        val labelAlpha = if (focused) 1f else restLabelAlpha
+        card.isActivated = focused
+        label.isSelected = focused
+        if (animate) {
+            card.animate().scaleX(scale).scaleY(scale).translationZ(z)
+                .setDuration(FOCUS_DURATION_MS).setInterpolator(interpolator).start()
+            label.animate().alpha(labelAlpha).setDuration(FOCUS_DURATION_MS).start()
+        } else {
+            card.animate().cancel()
+            card.scaleX = scale
+            card.scaleY = scale
+            card.translationZ = z
+            label.alpha = labelAlpha
         }
     }
 
     inner class AppHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val card: View = view.findViewById(R.id.card)
+        private val banner: ImageView = view.findViewById(R.id.appBanner)
         private val icon: ImageView = view.findViewById(R.id.appIcon)
         private val label: TextView = view.findViewById(R.id.appLabel)
-        private val badge: TextView = view.findViewById(R.id.appBadge)
 
-        fun bind(item: GridItem.App) {
-            val entry = item.entry
-            icon.setImageDrawable(entry.icon)
+        init {
+            card.clipToOutline = true
+        }
+
+        /** Sem controle remoto (modo toque), os nomes ficam sempre visíveis, mais discretos. */
+        private fun restAlpha(): Float = if (itemView.isInTouchMode) 0.75f else 0f
+
+        fun bind(entry: AppEntry) {
+            val hasBanner = entry.banner != null
+            banner.isVisible = hasBanner
+            icon.isVisible = !hasBanner
+            if (hasBanner) banner.setImageDrawable(entry.banner) else icon.setImageDrawable(entry.icon)
             label.text = entry.label
-            badge.isVisible = item.section == Section.FAVORITE
-            itemView.alpha = if (item.section == Section.HIDDEN) 0.45f else 1f
             itemView.contentDescription = entry.label
 
-            itemView.setOnClickListener { onClick(entry, item.section) }
-            // Toque longo na tela ou "segurar OK" no controle remoto.
+            itemView.setOnClickListener { onAppClick(entry) }
+            // Segurar OK/Enter no controle (ou toque longo) → menu com "Remover da tela inicial".
             itemView.setOnLongClickListener {
-                onLongClick(entry, item.section, bindingAdapterPosition)
+                onAppLongClick(entry, bindingAdapterPosition)
                 true
             }
-            // Tecla MENU do controle remoto também abre o menu do app.
             itemView.setOnKeyListener { _, keyCode, event ->
                 if (keyCode == KeyEvent.KEYCODE_MENU && event.action == KeyEvent.ACTION_UP) {
-                    onLongClick(entry, item.section, bindingAdapterPosition)
+                    onAppLongClick(entry, bindingAdapterPosition)
                     true
                 } else {
                     false
                 }
             }
-            itemView.setOnFocusChangeListener { v, hasFocus ->
-                val scale = if (hasFocus) FOCUS_SCALE else 1f
-                v.animate().scaleX(scale).scaleY(scale)
-                    .translationZ(if (hasFocus) 12f else 0f)
-                    .setDuration(150).start()
-                label.isSelected = hasFocus
+            itemView.setOnFocusChangeListener { _, hasFocus ->
+                applyFocus(card, label, hasFocus, animate = true, restLabelAlpha = restAlpha())
             }
-            val scale = if (itemView.isFocused) FOCUS_SCALE else 1f
-            itemView.scaleX = scale
-            itemView.scaleY = scale
+            applyFocus(card, label, itemView.isFocused, animate = false, restLabelAlpha = restAlpha())
+        }
+    }
+
+    inner class AddHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val card: View = view.findViewById(R.id.card)
+        private val label: TextView = view.findViewById(R.id.appLabel)
+
+        fun bind() {
+            itemView.setOnClickListener { onAddClick() }
+            itemView.setOnFocusChangeListener { _, hasFocus ->
+                applyFocus(card, label, hasFocus, animate = true, restLabelAlpha = 0.6f)
+            }
+            applyFocus(card, label, itemView.isFocused, animate = false, restLabelAlpha = 0.6f)
         }
     }
 }

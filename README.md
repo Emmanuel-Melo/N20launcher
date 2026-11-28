@@ -37,18 +37,33 @@ Versões: Gradle 8.7 · AGP 8.5.2 · Kotlin 1.9.24 · compileSdk/targetSdk 34 ·
    *Suspensão profunda (Samsung)* → Limites de uso em segundo plano → tirar o app de
    "Apps em suspensão profunda" e colocar em "Apps que nunca entram em suspensão".
 
-## Organizar a Home
+## Tela inicial (estilo Apple TV)
 
-A grade tem três seções: **Favoritos** (no topo, com ★), **Todos os apps** e **Ocultos**.
-Segure OK no controle (ou faça um toque longo, ou aperte MENU) sobre um app para abrir o menu:
+- **Top Shelf** (≈35% da altura): relógio grande, data, pílula com o endereço do controle
+  remoto (`http://IP:8080`, ponto verde quando o servidor está ativo) e botões translúcidos:
+  Modo TV 1080p, Restaurar tela, Acessibilidade, Espelhamento, Bateria, **Descanso** (lua),
+  Brilho e Ajustes.
+- **Cartões**: cantos de 20dp; em foco crescem 1,12x em 150 ms, ganham sombra e borda branca,
+  e o nome do app aparece abaixo. Apps com banner de TV mostram o banner no cartão.
 
-- *Fixar na Home* → o app vai para Favoritos (sai de "Todos os apps").
-- Nos favoritos: *Mover para a esquerda / direita / início* e *Desafixar da Home*.
-- *Ocultar da grade* → o app some. O botão **Mostrar ocultos (N)** exibe a seção Ocultos,
-  onde dá para *Reexibir* ou *Reexibir e fixar na Home*.
-- *Info do app / desinstalar*.
+### Escolher os apps da Home
 
-A escolha fica salva no aparelho e continua valendo depois de reiniciar.
+- O último cartão da grade é **+ Adicionar App**. Ele abre uma lista com todos os apps que
+  podem ser abertos no aparelho, com pesquisa e caixas de seleção (OK marca/desmarca).
+  Salvar mantém a ordem atual e acrescenta os novos no fim.
+- **Segurar OK** (ou toque longo / tecla MENU) num cartão abre: *Remover da tela inicial*
+  (o app continua instalado), *Mover para a esquerda/direita/início* e *Info do app*.
+- A lista fica salva no aparelho (SharedPreferences).
+
+### Protetor de tela anti-burn-in
+
+- Depois de **5 minutos** sem interação na tela inicial (toque, tecla ou comando do painel web),
+  a tela fica preta com um relógio cinza que muda de lugar a cada 30 s.
+- O brilho vai a zero enquanto o protetor está ativo (e volta ao sair); com a permissão de
+  Brilho concedida, o brilho do sistema também é reduzido.
+- Qualquer toque, tecla ou comando do controle remoto web fecha o protetor. A primeira tecla
+  só acorda a tela, sem abrir nada. O botão **Descanso** ativa o protetor na hora.
+- O keep-alive automático do painel web não conta como atividade.
 
 ## Uso
 
@@ -80,8 +95,12 @@ app/src/main/AndroidManifest.xml
 app/src/main/assets/web/index.html            painel web (HTML/CSS/JS)
 app/src/main/java/com/tvbox/launcher/
   MainActivity.kt                    launcher HOME, grade D-Pad, cabeçalho, botões
-  AppListAdapter.kt                  grade com seções (Favoritos/Todos/Ocultos) e foco destacado
-  HomeLayoutStore.kt                 favoritos ordenados e apps ocultos (SharedPreferences)
+  AppListAdapter.kt                  cartões estilo tvOS + cartão "+ Adicionar App"
+  AppPickerDialog.kt                 seletor de apps com pesquisa e caixas de seleção
+  AppRepository.kt                   lista de apps com getLaunchIntentForPackage
+  HomeAppsStore.kt                   pacotes escolhidos para a Home (SharedPreferences)
+  ScreenSaverController.kt           protetor de tela anti-burn-in (5 min)
+  RemoteActivityBus.kt               comandos do WebSocket reiniciam o protetor
   MirrorService.kt                   ForegroundService (mediaProjection) + servidor
   ScreenCapturer.kt                  MediaProjection → VirtualDisplay → JPEG
   MirrorWebServer.kt                 NanoHTTPD + WebSocket (porta 8080)

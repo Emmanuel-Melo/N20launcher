@@ -8,7 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.content.pm.ResolveInfo
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
@@ -18,6 +18,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.TextView
@@ -38,31 +41,39 @@ import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
+    // Top Shelf
     private lateinit var tvIp: TextView
     private lateinit var tvStatus: TextView
-    private lateinit var tvEmpty: TextView
+    private lateinit var serverDot: View
+    private lateinit var btnTvMode: Button
+    private lateinit var btnRestore: Button
     private lateinit var btnAccessibility: Button
     private lateinit var btnMirror: Button
     private lateinit var btnBattery: Button
-    private lateinit var btnTvMode: Button
-    private lateinit var btnRestore: Button
+    private lateinit var btnScreenSaver: Button
     private lateinit var btnBrightness: Button
-    private lateinit var btnHidden: Button
     private lateinit var btnSettings: Button
+
+    // Grade
+    private lateinit var tvEmpty: TextView
     private lateinit var appGrid: RecyclerView
     private lateinit var gridLayoutManager: GridLayoutManager
-    private lateinit var adapter: AppListAdapter
+    private lateinit var adapter: HomeGridAdapter
+
+    // Protetor de tela
+    private lateinit var screenSaver: ScreenSaverController
+    private var swallowTouch = false
+    private var swallowKeyCode = KeyEvent.KEYCODE_UNKNOWN
 
     private val io: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var firstLoad = true
     private var receiverRegistered = false
 
-    /** Todos os apps instalados com ícone (resultado da última consulta). */
+    /** Todos os apps instalados que podem ser abertos (última consulta). */
     private var allApps: List<AppEntry> = emptyList()
-    /** Ordem dos favoritos atualmente visíveis na grade. */
-    private var visibleFavoriteKeys: List<String> = emptyList()
-    private var showHidden = false
+    /** Ordem dos apps da Home atualmente visíveis. */
+    private var visiblePackages: List<String> = emptyList()
 
     private val headerRefresher = object : Runnable {
         override fun run() {
@@ -95,7 +106,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ------------------------------------------------------------------ Ciclo de vida
+    // ================================================================== Ciclo de vida
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,9 +121,17 @@ class MainActivity : AppCompatActivity() {
         hideSystemBars()
         bindViews()
         setupGrid()
-        setupButtons()
+        setupShelfButtons()
 
-        // Launcher: o botão Voltar apenas retorna ao início da grade.
+        screenSaver = ScreenSaverController(
+            this,
+            findViewById(R.id.screenSaver),
+            findViewById(R.id.saverClockBox)
+        )
+        // Comandos recebidos pelo WebSocket também contam como atividade.
+        RemoteActivityBus.setListener { screenSaver.onUserActivity() }
+
+        // Launcher: Voltar apenas retorna ao início da grade.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 scrollToTopAndFocus()
@@ -129,14 +148,18 @@ class MainActivity : AppCompatActivity() {
         loadApps()
         mainHandler.removeCallbacks(headerRefresher)
         mainHandler.post(headerRefresher)
+        screenSaver.onResume()
     }
 
     override fun onPause() {
+        screenSaver.onPause()
         mainHandler.removeCallbacks(headerRefresher)
         super.onPause()
     }
 
     override fun onDestroy() {
+        RemoteActivityBus.setListener(null)
+        screenSaver.release()
         if (receiverRegistered) {
             try {
                 unregisterReceiver(packageReceiver)
@@ -156,18 +179,64 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Botão Home pressionado com o launcher já aberto.
+        screenSaver.onUserActivity()
         scrollToTopAndFocus()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         gridLayoutManager.spanCount = computeSpanCount()
-        gridLayoutManager.spanSizeLookup.invalidateSpanIndexCache()
         hideSystemBars()
         updateHeader()
     }
 
-    // ------------------------------------------------------------------ Tela cheia
+    // ================================================================== Interação / protetor
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        screenSaver.onUserActivity()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val isVolume = code == KeyEvent.KEYCODE_VOLUME_UP ||
+            code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE
+
+        // Protetor ativo: a primeira tecla só acorda a tela (não abre app nem clica botão).
+        if (screenSaver.isActive) {
+            screenSaver.onUserActivity()
+            if (isVolume) return super.dispatchKeyEvent(event)
+            if (event.action == KeyEvent.ACTION_DOWN) swallowKeyCode = code
+            return true
+        }
+        if (swallowKeyCode != KeyEvent.KEYCODE_UNKNOWN && code == swallowKeyCode) {
+            if (event.action == KeyEvent.ACTION_UP) swallowKeyCode = KeyEvent.KEYCODE_UNKNOWN
+            return true
+        }
+
+        screenSaver.onUserActivity()
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // Protetor ativo: o toque só acorda a tela e é descartado até o dedo sair.
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && screenSaver.isActive) {
+            screenSaver.onUserActivity()
+            swallowTouch = true
+            return true
+        }
+        if (swallowTouch) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP ||
+                ev.actionMasked == MotionEvent.ACTION_CANCEL
+            ) {
+                swallowTouch = false
+            }
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    // ================================================================== Tela cheia
 
     private fun hideSystemBars() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -177,74 +246,74 @@ class MainActivity : AppCompatActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
-    // ------------------------------------------------------------------ Views
+    // ================================================================== Views
 
     private fun bindViews() {
         tvIp = findViewById(R.id.tvIp)
         tvStatus = findViewById(R.id.tvStatus)
-        tvEmpty = findViewById(R.id.tvEmpty)
+        serverDot = findViewById(R.id.serverDot)
+        btnTvMode = findViewById(R.id.btnTvMode)
+        btnRestore = findViewById(R.id.btnRestore)
         btnAccessibility = findViewById(R.id.btnAccessibility)
         btnMirror = findViewById(R.id.btnMirror)
         btnBattery = findViewById(R.id.btnBattery)
-        btnTvMode = findViewById(R.id.btnTvMode)
-        btnRestore = findViewById(R.id.btnRestore)
+        btnScreenSaver = findViewById(R.id.btnScreenSaver)
         btnBrightness = findViewById(R.id.btnBrightness)
-        btnHidden = findViewById(R.id.btnHidden)
         btnSettings = findViewById(R.id.btnSettings)
+        tvEmpty = findViewById(R.id.tvEmpty)
         appGrid = findViewById(R.id.appGrid)
     }
 
     private fun computeSpanCount(): Int =
-        (resources.configuration.screenWidthDp / 130).coerceIn(4, 10)
+        (resources.configuration.screenWidthDp / 170).coerceIn(3, 8)
 
     private fun setupGrid() {
-        adapter = AppListAdapter(
-            onClick = { entry, _ -> launchApp(entry) },
-            onLongClick = { entry, section, position -> showAppMenu(entry, section, position) }
+        adapter = HomeGridAdapter(
+            onAppClick = { launchApp(it) },
+            onAppLongClick = { entry, position -> showAppMenu(entry, position) },
+            onAddClick = { openAppPicker() }
         )
         gridLayoutManager = GridLayoutManager(this, computeSpanCount())
-        // Cabeçalhos de seção ocupam a linha inteira.
-        gridLayoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int): Int =
-                if (adapter.isHeader(position)) gridLayoutManager.spanCount else 1
-        }
         appGrid.layoutManager = gridLayoutManager
         appGrid.adapter = adapter
         appGrid.itemAnimator = null
         appGrid.setHasFixedSize(true)
     }
 
-    private fun setupButtons() {
+    private fun setupShelfButtons() {
+        btnTvMode.setOnClickListener { onDisplayButton(enable = true) }
+        btnRestore.setOnClickListener { onDisplayButton(enable = false) }
         btnAccessibility.setOnClickListener { showAccessibilityDialog() }
         btnMirror.setOnClickListener { toggleMirror() }
         btnBattery.setOnClickListener { showBatteryDialog() }
-        btnTvMode.setOnClickListener { onDisplayButton(enable = true) }
-        btnRestore.setOnClickListener { onDisplayButton(enable = false) }
+        btnScreenSaver.setOnClickListener { screenSaver.show() }
         btnBrightness.setOnClickListener {
             safeStart(BrightnessController.permissionIntent(this))
         }
         btnSettings.setOnClickListener {
             safeStart(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        btnHidden.setOnClickListener {
-            showHidden = !showHidden
-            rebuildGrid()
-            if (showHidden) focusPosition(adapter.firstAppPosition(Section.HIDDEN))
+
+        // Leve crescimento dos botões em foco, no mesmo ritmo dos cartões.
+        listOf(
+            btnTvMode, btnRestore, btnAccessibility, btnMirror,
+            btnBattery, btnScreenSaver, btnBrightness, btnSettings
+        ).forEach { button ->
+            button.setOnFocusChangeListener { v, hasFocus ->
+                val scale = if (hasFocus) 1.06f else 1f
+                v.animate().scaleX(scale).scaleY(scale)
+                    .setDuration(HomeGridAdapter.FOCUS_DURATION_MS).start()
+            }
         }
     }
 
     private fun scrollToTopAndFocus() {
         appGrid.scrollToPosition(0)
-        appGrid.post { focusFirstApp() }
-    }
-
-    private fun focusFirstApp() {
-        val pos = adapter.firstAppPosition()
-        if (pos >= 0) focusPosition(pos) else appGrid.requestFocus()
+        appGrid.post { focusPosition(0) }
     }
 
     private fun focusPosition(position: Int) {
-        if (position < 0) return
+        if (position < 0 || position >= adapter.itemCount) return
         appGrid.scrollToPosition(position)
         appGrid.post {
             val holder = appGrid.findViewHolderForAdapterPosition(position)
@@ -258,133 +327,112 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ------------------------------------------------------------------ Apps
+    // ================================================================== Apps
 
     private fun loadApps() {
         if (io.isShutdown) return
         io.execute {
-            val apps = queryApps()
+            val apps = AppRepository.loadLaunchableApps(applicationContext)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 allApps = apps
                 rebuildGrid()
-                if (firstLoad && apps.isNotEmpty()) {
+                if (firstLoad) {
                     firstLoad = false
-                    appGrid.post { focusFirstApp() }
+                    appGrid.post { focusPosition(0) }
                 }
             }
         }
     }
 
     /**
-     * Monta a grade: Favoritos (ordem do usuário) → Todos os apps → Ocultos (opcional).
-     * Se [focusKey] for informado, devolve o foco a esse app na [focusSection];
-     * caso não exista mais lá, foca o app mais próximo de [fallbackPosition].
+     * Monta a grade com os apps escolhidos (na ordem salva) e o cartão "+ Adicionar App"
+     * no fim. Se [focusPackage] for informado, devolve o foco a ele; senão, ao item mais
+     * próximo de [fallbackPosition].
      */
-    private fun rebuildGrid(
-        focusKey: String? = null,
-        focusSection: Section? = null,
-        fallbackPosition: Int = -1
-    ) {
-        val byKey = allApps.associateBy { it.key }
-        val hidden = HomeLayoutStore.hidden(this)
-        val favorites = HomeLayoutStore.favorites(this)
-            .filter { byKey.containsKey(it) && it !in hidden }
-        val favoriteSet = favorites.toHashSet()
-        visibleFavoriteKeys = favorites
+    private fun rebuildGrid(focusPackage: String? = null, fallbackPosition: Int = -1) {
+        val byPackage = allApps.associateBy { it.packageName }
+        val packages = HomeAppsStore.packages(this).filter { byPackage.containsKey(it) }
+        visiblePackages = packages
 
-        val rest = allApps.filter { it.key !in favoriteSet && it.key !in hidden }
-        val hiddenApps = allApps.filter { it.key in hidden }
-
-        val items = ArrayList<GridItem>(allApps.size + 3)
-        if (favorites.isNotEmpty()) {
-            items += GridItem.Header(getString(R.string.section_favorites), null)
-            favorites.forEach { key -> items += GridItem.App(byKey.getValue(key), Section.FAVORITE) }
-        } else if (allApps.isNotEmpty()) {
-            items += GridItem.Header(
-                getString(R.string.section_favorites),
-                getString(R.string.section_favorites_empty)
-            )
-        }
-        if (rest.isNotEmpty()) {
-            items += GridItem.Header(getString(R.string.section_all), "${rest.size} apps")
-            rest.forEach { items += GridItem.App(it, Section.ALL) }
-        }
-        if (hiddenApps.isEmpty()) showHidden = false
-        if (showHidden) {
-            items += GridItem.Header(
-                getString(R.string.section_hidden),
-                getString(R.string.section_hidden_hint)
-            )
-            hiddenApps.forEach { items += GridItem.App(it, Section.HIDDEN) }
-        }
+        val items = ArrayList<HomeItem>(packages.size + 1)
+        packages.forEach { items += HomeItem.App(byPackage.getValue(it)) }
+        items += HomeItem.Add
 
         adapter.submit(items)
-        tvEmpty.isVisible = allApps.isEmpty()
+        tvEmpty.isVisible = packages.isEmpty()
 
-        btnHidden.isVisible = hiddenApps.isNotEmpty()
-        btnHidden.text = if (showHidden) {
-            getString(R.string.btn_hidden_hide)
-        } else {
-            getString(R.string.btn_hidden_show, hiddenApps.size)
-        }
-
-        if (focusKey != null || fallbackPosition >= 0) {
-            var pos = if (focusKey != null && focusSection != null) {
-                adapter.positionOf(focusKey, focusSection)
-            } else {
-                -1
-            }
-            if (pos < 0) pos = adapter.nearestAppPosition(fallbackPosition.coerceAtLeast(0))
+        if (focusPackage != null || fallbackPosition >= 0) {
+            var pos = focusPackage?.let { adapter.positionOf(it) } ?: -1
+            if (pos < 0) pos = adapter.nearestPosition(fallbackPosition.coerceAtLeast(0))
             focusPosition(pos)
         }
     }
 
-    // ------------------------------------------------------------------ Menu do app
+    private fun launchApp(entry: AppEntry) {
+        val intent = AppRepository.launchIntent(this, entry.packageName)
+        if (intent == null) {
+            toast("Não foi possível abrir ${entry.label}")
+            loadApps()
+            return
+        }
+        safeStart(
+            intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+            )
+        )
+    }
 
-    private fun showAppMenu(entry: AppEntry, section: Section, position: Int) {
-        val key = entry.key
+    private fun openAppPicker() {
+        if (allApps.isEmpty()) {
+            toast(getString(R.string.picker_loading))
+            if (io.isShutdown) return
+            io.execute {
+                val apps = AppRepository.loadLaunchableApps(applicationContext)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    allApps = apps
+                    rebuildGrid()
+                    showPicker()
+                }
+            }
+        } else {
+            showPicker()
+        }
+    }
+
+    private fun showPicker() {
+        AppPickerDialog(this, allApps, HomeAppsStore.packages(this)) { chosen ->
+            val before = visiblePackages.toSet()
+            HomeAppsStore.save(this, chosen)
+            val firstNew = chosen.firstOrNull { it !in before && allApps.any { a -> a.packageName == it } }
+            rebuildGrid(focusPackage = firstNew, fallbackPosition = adapter.addCardPosition().coerceAtLeast(0))
+            if (firstNew == null) focusPosition(adapter.addCardPosition())
+        }.show()
+    }
+
+    /** Segurar OK/Enter no cartão: remover da Home (sem desinstalar), reordenar ou ver info. */
+    private fun showAppMenu(entry: AppEntry, position: Int) {
+        val pkg = entry.packageName
+        val index = visiblePackages.indexOf(pkg)
+        val last = visiblePackages.size - 1
         val options = ArrayList<Pair<String, () -> Unit>>()
 
-        when (section) {
-            Section.FAVORITE -> {
-                val index = visibleFavoriteKeys.indexOf(key)
-                val last = visibleFavoriteKeys.size - 1
-                if (index > 0) {
-                    options += getString(R.string.menu_move_left) to { moveFavorite(key, -1) }
-                }
-                if (index in 0 until last) {
-                    options += getString(R.string.menu_move_right) to { moveFavorite(key, 1) }
-                }
-                if (index > 1) {
-                    options += getString(R.string.menu_move_first) to { moveFavorite(key, -index) }
-                }
-                options += getString(R.string.menu_unpin) to {
-                    HomeLayoutStore.unpin(this, key)
-                    rebuildGrid(key, Section.ALL, position)
-                }
-                options += getString(R.string.menu_hide) to { hideApp(entry, position) }
-            }
-            Section.ALL -> {
-                options += getString(R.string.menu_pin) to {
-                    HomeLayoutStore.pin(this, key)
-                    toast(getString(R.string.toast_pinned, entry.label))
-                    rebuildGrid(key, Section.FAVORITE, position)
-                }
-                options += getString(R.string.menu_hide) to { hideApp(entry, position) }
-            }
-            Section.HIDDEN -> {
-                options += getString(R.string.menu_unhide) to {
-                    HomeLayoutStore.unhide(this, key)
-                    rebuildGrid(key, Section.ALL, position)
-                }
-                options += getString(R.string.menu_unhide_pin) to {
-                    HomeLayoutStore.pin(this, key)
-                    rebuildGrid(key, Section.FAVORITE, position)
-                }
-            }
+        options += getString(R.string.menu_remove) to {
+            HomeAppsStore.remove(this, pkg)
+            toast(getString(R.string.toast_removed, entry.label))
+            rebuildGrid(fallbackPosition = position)
         }
-        options += getString(R.string.menu_info) to { openAppDetails(entry.packageName) }
+        if (index > 0) {
+            options += getString(R.string.menu_move_left) to { moveApp(pkg, -1) }
+        }
+        if (index in 0 until last) {
+            options += getString(R.string.menu_move_right) to { moveApp(pkg, 1) }
+        }
+        if (index > 1) {
+            options += getString(R.string.menu_move_first) to { moveApp(pkg, -index) }
+        }
+        options += getString(R.string.menu_info) to { openAppDetails(pkg) }
 
         AlertDialog.Builder(this)
             .setTitle(entry.label)
@@ -396,63 +444,9 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun moveFavorite(key: String, delta: Int) {
-        if (HomeLayoutStore.move(this, key, delta, visibleFavoriteKeys)) {
-            rebuildGrid(key, Section.FAVORITE)
-        }
-    }
-
-    private fun hideApp(entry: AppEntry, position: Int) {
-        HomeLayoutStore.hide(this, entry.key)
-        toast(getString(R.string.toast_hidden, entry.label))
-        rebuildGrid(fallbackPosition = position)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun queryActivities(intent: Intent): List<ResolveInfo> =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            packageManager.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
-        } else {
-            packageManager.queryIntentActivities(intent, 0)
-        }
-
-    private fun queryApps(): List<AppEntry> {
-        val pm = packageManager
-        val result = LinkedHashMap<String, AppEntry>()
-        val packagesSeen = HashSet<String>()
-        for (category in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)) {
-            val intent = Intent(Intent.ACTION_MAIN).addCategory(category)
-            for (ri in queryActivities(intent)) {
-                val ai = ri.activityInfo ?: continue
-                if (ai.packageName == packageName) continue
-                val key = ai.packageName + "/" + ai.name
-                if (result.containsKey(key)) continue
-                // Apps só de TV entram; apps que já têm ícone LAUNCHER não são duplicados.
-                if (category == Intent.CATEGORY_LEANBACK_LAUNCHER &&
-                    packagesSeen.contains(ai.packageName)
-                ) continue
-                try {
-                    result[key] = AppEntry(
-                        label = ri.loadLabel(pm).toString(),
-                        packageName = ai.packageName,
-                        activityName = ai.name,
-                        icon = ri.loadIcon(pm)
-                    )
-                    packagesSeen.add(ai.packageName)
-                } catch (_: Exception) {
-                }
-            }
-        }
-        return result.values.sortedBy { it.label.lowercase() }
-    }
-
-    private fun launchApp(entry: AppEntry) {
-        val intent = Intent(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .setComponent(entry.component)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        if (!safeStart(intent)) {
-            packageManager.getLaunchIntentForPackage(entry.packageName)?.let { safeStart(it) }
+    private fun moveApp(pkg: String, delta: Int) {
+        if (HomeAppsStore.move(this, pkg, delta, visiblePackages)) {
+            rebuildGrid(focusPackage = pkg)
         }
     }
 
@@ -486,7 +480,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ------------------------------------------------------------------ Cabeçalho
+    // ================================================================== Top Shelf
 
     private fun serverUrl(): String {
         val ip = NetworkUtils.localIpv4(this)
@@ -497,6 +491,11 @@ class MainActivity : AppCompatActivity() {
         if (isFinishing || isDestroyed) return
         tvIp.text = serverUrl()
 
+        val running = MirrorService.isRunning
+        serverDot.backgroundTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(this, if (running) R.color.ok_green else R.color.dot_idle)
+        )
+
         val acc = RemoteControlAccessibilityService.isEnabled(this)
         val battery = BatteryHelper.isIgnoringOptimizations(this)
         val bright = BrightnessController.canWrite(this)
@@ -504,36 +503,35 @@ class MainActivity : AppCompatActivity() {
         val tv = DisplayModeManager.isTvResolutionActive(this)
         val real = ScreenInfo.real(this)
         val hdmi = when (HdmiMonitor.hdmiConnected) {
-            true -> "conectado"
-            false -> "desconectado"
-            null -> "?"
+            true -> "HDMI conectado"
+            false -> "HDMI desconectado"
+            null -> "HDMI ?"
         }
-        val server = if (MirrorService.isRunning) {
-            "ATIVO (${MirrorService.clientCount} cliente(s))"
+        val server = if (running) {
+            "Controle remoto ativo · ${MirrorService.clientCount} conectado(s)"
         } else {
-            MirrorService.lastError?.let { "PARADO – $it" } ?: "PARADO"
+            MirrorService.lastError?.let { "Servidor parado · $it" } ?: "Servidor parado"
         }
 
         tvStatus.text = buildString {
-            append("Servidor: ").append(server)
-            append("  •  Tela: ").append(real.width).append('x').append(real.height)
-            append(" @").append(real.densityDpi).append("dpi")
-            append("  •  HDMI: ").append(hdmi)
-            append("  •  Secure Settings: ").append(if (secure) "✓" else "✗ (adb)")
+            append(server)
+            append('\n')
+            append(real.width).append('×').append(real.height)
+            append(" · ").append(real.densityDpi).append(" dpi")
+            append(" · ").append(hdmi)
+            if (!secure) append(" · Modo TV requer adb")
         }
 
+        btnTvMode.setText(if (tv) R.string.btn_tv_mode_on else R.string.btn_tv_mode)
         btnAccessibility.setText(
             if (acc) R.string.btn_accessibility_on else R.string.btn_accessibility_off
         )
-        btnMirror.setText(
-            if (MirrorService.isRunning) R.string.btn_mirror_stop else R.string.btn_mirror_start
-        )
+        btnMirror.setText(if (running) R.string.btn_mirror_stop else R.string.btn_mirror_start)
         btnBattery.setText(if (battery) R.string.btn_battery_on else R.string.btn_battery_off)
-        btnTvMode.setText(if (tv) R.string.btn_tv_mode_on else R.string.btn_tv_mode)
         btnBrightness.setText(if (bright) R.string.btn_brightness_on else R.string.btn_brightness_off)
     }
 
-    // ------------------------------------------------------------------ Ações
+    // ================================================================== Ações da Top Shelf
 
     private fun toggleMirror() {
         if (MirrorService.isRunning) {
@@ -635,7 +633,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ------------------------------------------------------------------ Utilitários
+    // ================================================================== Utilitários
 
     private fun safeStart(intent: Intent): Boolean = try {
         startActivity(intent)

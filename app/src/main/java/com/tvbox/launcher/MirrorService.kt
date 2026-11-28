@@ -189,6 +189,8 @@ class MirrorService : Service(), MirrorWebServer.Listener {
     }
 
     override fun onClientText(client: MirrorWebServer.Client, text: String) {
+        // Reinicia o temporizador do protetor de tela (e o fecha) a cada comando remoto.
+        RemoteActivityBus.onRemoteCommand(text)
         try {
             commandExecutor.execute {
                 val reply = commandHandler.handle(text)
