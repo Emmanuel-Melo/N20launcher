@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TV Box Launcher</string>
+    <string name="accessibility_label">TV Box – Controle Remoto</string>
+    <string name="accessibility_description">Permite que o painel web do TV Box Launcher execute toques, deslizes, Voltar, Home, Recentes, digitação e bloqueio de tela neste aparelho.</string>
+
+    <string name="header_title">TV BOX LAUNCHER</string>
+    <string name="no_network">Sem Wi-Fi – conecte-se a uma rede</string>
+    <string name="no_apps">Nenhum aplicativo encontrado</string>
+
+    <string name="btn_accessibility_off">Ativar Serviço de Acessibilidade</string>
+    <string name="btn_accessibility_on">Acessibilidade ✓</string>
+    <string name="btn_mirror_start">Iniciar Espelhamento Web</string>
+    <string name="btn_mirror_stop">Parar Espelhamento Web</string>
+    <string name="btn_battery_off">Liberar Otimização de Bateria</string>
+    <string name="btn_battery_on">Bateria liberada ✓</string>
+    <string name="btn_tv_mode">Ativar Modo TV (1080p)</string>
+    <string name="btn_tv_mode_on">Modo TV (1080p) ✓</string>
+    <string name="btn_restore">Restaurar Tela Original</string>
+    <string name="btn_brightness_off">Permitir Ajuste de Brilho</string>
+    <string name="btn_brightness_on">Brilho ✓</string>
+    <string name="btn_settings">Configurações</string>
+
+    <string name="btn_hidden_show">Mostrar ocultos (%1$d)</string>
+    <string name="btn_hidden_hide">Esconder ocultos</string>
+
+    <string name="section_favorites">Favoritos</string>
+    <string name="section_favorites_empty">Segure OK no controle (ou toque longo) em um app e escolha \"Fixar na Home\"</string>
+    <string name="section_all">Todos os apps</string>
+    <string name="section_hidden">Ocultos</string>
+    <string name="section_hidden_hint">Segure OK para reexibir</string>
+
+    <string name="menu_pin">★ Fixar na Home</string>
+    <string name="menu_unpin">Desafixar da Home</string>
+    <string name="menu_move_left">◀ Mover para a esquerda</string>
+    <string name="menu_move_right">Mover para a direita ▶</string>
+    <string name="menu_move_first">⏮ Mover para o início</string>
+    <string name="menu_hide">Ocultar da grade</string>
+    <string name="menu_unhide">Reexibir</string>
+    <string name="menu_unhide_pin">Reexibir e fixar na Home</string>
+    <string name="menu_info">Info do app / desinstalar</string>
+    <string name="toast_pinned">%1$s fixado na Home</string>
+    <string name="toast_hidden">%1$s ocultado – use \"Mostrar ocultos\" para reexibir</string>
+
+    <string name="mirror_started">Espelhamento ativo em %1$s</string>
+    <string name="mirror_denied">Permissão de captura de tela negada</string>
+    <string name="mirror_stopped">Espelhamento parado</string>
+    <string name="tip_accessibility">Dica: ative o Serviço de Acessibilidade para controlar o celular pelo navegador</string>
+
+    <string name="dlg_close">Fechar</string>
+    <string name="dlg_try_anyway">Tentar mesmo assim</string>
+    <string name="dlg_open_accessibility">Abrir Acessibilidade</string>
+    <string name="dlg_open_app_info">Info do App</string>
+    <string name="dlg_battery_android">Remover otimização</string>
+    <string name="dlg_battery_samsung">Suspensão profunda (Samsung)</string>
+
+    <string name="dlg_accessibility_title">Serviço de Acessibilidade</string>
+    <string name="dlg_accessibility_msg">Na tela que abrir, entre em \"Apps instalados\" → \"TV Box – Controle Remoto\" e ative.\n\nSe a opção estiver bloqueada (\"Configuração restrita\" no Android 13), toque em \"Info do App\" → menu ⋮ no canto superior → \"Permitir configurações restritas\" e tente de novo.</string>
+
+    <string name="dlg_battery_title">Otimização de bateria</string>
+    <string name="dlg_battery_msg">Status atual: %1$s\n\nPara a Samsung não suspender o servidor:\n1. Toque em \"Remover otimização\" e confirme.\n2. Toque em \"Suspensão profunda (Samsung)\" → Limites de uso em segundo plano → remova o TV Box de \"Apps em suspensão profunda\" e adicione em \"Apps que nunca entram em suspensão\".</string>
+
+    <string name="dlg_secure_title">Permissão WRITE_SECURE_SETTINGS</string>
+    <string name="dlg_secure_msg">Para mudar a resolução sem root, conceda a permissão uma única vez pelo computador (Depuração USB ativa):\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\n\nAlternativa manual:\nadb shell wm size 1080x1920\nadb shell wm density 240\n\nPara voltar:\nadb shell wm size reset\nadb shell wm density reset</string>
+
+    <string name="display_applying">Aplicando alteração de tela…</string>
+    <string name="display_failed_title">Não foi possível alterar a tela</string>
+</resources>

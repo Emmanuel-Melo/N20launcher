@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>TV Box – Controle Remoto</title>
+<style>
+:root{--bg:#0b1020;--panel:#151d36;--btn:#1f2a4a;--btn2:#2a3762;--line:#2c3a66;--accent:#3d8bff;--ok:#22c55e;--bad:#ef4444;--txt:#e8ecf7;--muted:#9aa6c6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:flex;flex-direction:column;min-height:100vh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);font-size:14px;position:sticky;top:0;z-index:10}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--bad);flex:none;transition:background .2s}
+.dot.on{background:var(--ok)}
+.title{font-weight:600;white-space:nowrap}
+#info{margin-left:auto;color:var(--muted);font-size:12px;text-align:right}
+#stage{display:flex;align-items:center;justify-content:center;padding:8px;position:relative;min-height:120px}
+#screen{display:block;max-width:100%;max-height:58vh;border-radius:6px;background:#000;box-shadow:0 6px 30px #0009;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;visibility:hidden;cursor:crosshair}
+#placeholder{position:absolute;color:var(--muted);font-size:14px;text-align:center;padding:20px;line-height:1.5}
+@media (orientation:landscape){#screen{max-height:74vh}}
+.controls{padding:4px 8px 16px;display:flex;flex-direction:column;gap:8px}
+.bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:6px}
+.bar button{background:var(--btn);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:9px 4px;font-size:20px;line-height:1;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.bar button span{font-size:11px;color:var(--muted)}
+.bar button:active{background:var(--accent);transform:scale(.96)}
+.bar.nav button{background:var(--btn2);font-size:22px}
+.bar button.danger{border-color:#7f1d1d}
+.label{font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin:4px 2px -2px}
+.settings{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;font-size:12px;color:var(--muted)}
+.settings label{display:flex;align-items:center;gap:6px}
+select{background:var(--btn);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px}
+#kb{position:fixed;left:0;right:0;bottom:0;background:var(--panel);padding:10px 10px calc(10px + env(safe-area-inset-bottom));display:flex;gap:6px;flex-wrap:wrap;z-index:40;box-shadow:0 -4px 20px #0008}
+#kb.hidden{display:none}
+#kb input{flex:1 1 100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--txt)}
+#kb button{flex:1;padding:12px 6px;border-radius:10px;border:0;background:var(--btn2);color:var(--txt);font-size:15px}
+#kb #kbSend{background:var(--accent)}
+#toast{position:fixed;left:50%;top:60px;transform:translateX(-50%) translateY(-12px);opacity:0;pointer-events:none;padding:10px 16px;border-radius:10px;font-size:14px;max-width:90vw;text-align:center;transition:opacity .2s,transform .2s;z-index:50;background:#14532d}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.bad{background:#7f1d1d}
+.ripple{position:fixed;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;border:2px solid #fff;pointer-events:none;animation:rip .45s ease-out forwards;z-index:30}
+@keyframes rip{from{transform:scale(.3);opacity:.9}to{transform:scale(1.6);opacity:0}}
+#floatBar{display:none;position:fixed;right:10px;bottom:10px;gap:8px;z-index:35}
+#floatBar button{background:#000a;color:#fff;border:1px solid #fff5;border-radius:50%;width:46px;height:46px;font-size:18px}
+body.full header,body.full .controls{display:none}
+body.full #stage{padding:0;min-height:100vh}
+body.full #screen{max-height:100vh;border-radius:0;box-shadow:none}
+body.full #floatBar{display:flex}
+</style>
+</head>
+<body>
+
+<header>
+  <div id="dot" class="dot"></div>
+  <div class="title">TV Box</div>
+  <div id="info">Conectando…</div>
+</header>
+
+<div id="stage">
+  <img id="screen" alt="Tela do celular" draggable="false">
+  <div id="placeholder">Aguardando imagem da tela…<br><small>Toque = clique • Arraste = deslizar • Segure = toque longo</small></div>
+</div>
+
+<div class="controls">
+  <div class="label">Navegação</div>
+  <div class="bar nav">
+    <button data-key="back" title="Voltar">◀<span>Voltar</span></button>
+    <button data-key="home" title="Home">⬤<span>Home</span></button>
+    <button data-key="recents" title="Apps recentes">▮▮▮<span>Recentes</span></button>
+    <button id="kbBtn" title="Teclado">⌨<span>Teclado</span></button>
+    <button data-key="notifications" title="Notificações">🔔<span>Notificações</span></button>
+  </div>
+
+  <div class="label">Hardware e energia</div>
+  <div class="bar">
+    <button data-cmd='{"t":"vol","a":"down"}'>🔉<span>Volume −</span></button>
+    <button data-cmd='{"t":"vol","a":"up"}'>🔊<span>Volume +</span></button>
+    <button data-cmd='{"t":"vol","a":"mute"}'>🔇<span>Mudo</span></button>
+    <button data-cmd='{"t":"bright","a":"min"}'>🌑<span>Brilho mín.</span></button>
+    <button data-cmd='{"t":"bright","a":"restore"}'>☀️<span>Brilho normal</span></button>
+    <button data-cmd='{"t":"lock"}' data-confirm="Bloquear/desligar a tela do celular? A imagem na TV também será desligada." class="danger">⏻<span>Bloquear</span></button>
+  </div>
+
+  <div class="label">Tela</div>
+  <div class="bar">
+    <button data-cmd='{"t":"display","a":"tv"}' data-confirm="Ativar Modo TV (1920×1080 @240dpi)?">📺<span>Modo TV 1080p</span></button>
+    <button data-cmd='{"t":"display","a":"restore"}'>📱<span>Tela original</span></button>
+    <button data-key="quick">⚙️<span>Ajustes rápidos</span></button>
+    <button data-key="power">⏼<span>Menu energia</span></button>
+    <button id="fullBtn">⛶<span>Tela cheia</span></button>
+  </div>
+
+  <div class="settings">
+    <label>Qualidade
+      <select id="q">
+        <option value="40">Baixa</option>
+        <option value="60" selected>Média</option>
+        <option value="80">Alta</option>
+      </select>
+    </label>
+    <label>FPS
+      <select id="fps">
+        <option value="5">5</option>
+        <option value="10">10</option>
+        <option value="15" selected>15</option>
+        <option value="24">24</option>
+        <option value="30">30</option>
+      </select>
+    </label>
+    <label>Resolução
+      <select id="size">
+        <option value="854">480p</option>
+        <option value="1280" selected>720p</option>
+        <option value="1920">1080p</option>
+      </select>
+    </label>
+  </div>
+</div>
+
+<div id="kb" class="hidden">
+  <input id="kbText" type="text" placeholder="Digite e toque em Enviar…" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <button id="kbSend">Enviar</button>
+  <button id="kbBack">⌫</button>
+  <button id="kbEnter">↵ Enter</button>
+  <button id="kbClear">Limpar</button>
+  <button id="kbClose">✕</button>
+</div>
+
+<div id="floatBar">
+  <button data-key="back">◀</button>
+  <button data-key="home">⬤</button>
+  <button data-key="recents">▮▮</button>
+  <button id="exitFull">✕</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var img = $('#screen'), placeholder = $('#placeholder'), dot = $('#dot'), info = $('#info');
+  var toastEl = $('#toast'), stage = $('#stage');
+  var ws = null, connected = false, frames = 0, fps = 0;
+  var busy = false, pending = null, currentUrl = null;
+  var phone = { w: 0, h: 0, acc: true, tv: false };
+  var toastTimer = null;
+
+  function vib() { if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} } }
+
+  function toast(msg, ok) {
+    toastEl.textContent = msg;
+    toastEl.className = 'show' + (ok === false ? ' bad' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.className = ''; }, 2400);
+  }
+
+  function send(obj) {
+    if (ws && ws.readyState === 1) { ws.send(JSON.stringify(obj)); return true; }
+    toast('Sem conexão com o celular', false);
+    return false;
+  }
+
+  function setConnected(v) {
+    connected = v;
+    dot.classList.toggle('on', v);
+    if (!v) info.textContent = 'Reconectando…';
+  }
+
+  function updateInfo() {
+    var parts = [];
+    if (img.naturalWidth) parts.push(img.naturalWidth + '×' + img.naturalHeight);
+    parts.push(fps + ' fps');
+    if (phone.w) parts.push('Tela ' + phone.w + '×' + phone.h + (phone.tv ? ' (TV)' : ''));
+    if (!phone.acc) parts.push('⚠ Acessibilidade desligada');
+    info.textContent = parts.join(' • ');
+  }
+
+  setInterval(function () { fps = frames; frames = 0; if (connected) updateInfo(); }, 1000);
+
+  // ---------------------------------------------------------------- Frames JPEG
+  function nextPending() {
+    if (pending) { var p = pending; pending = null; showFrame(p); }
+  }
+
+  function showFrame(blob) {
+    if (busy) { pending = blob; return; }
+    busy = true;
+    var url = URL.createObjectURL(blob);
+    img.onload = function () {
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      currentUrl = url;
+      busy = false;
+      frames++;
+      placeholder.style.display = 'none';
+      img.style.visibility = 'visible';
+      nextPending();
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); busy = false; nextPending(); };
+    img.src = url;
+  }
+
+  function handleText(txt) {
+    var m;
+    try { m = JSON.parse(txt); } catch (e) { return; }
+    if (m.type === 'hello' || m.type === 'info') {
+      phone.w = m.w; phone.h = m.h; phone.acc = !!m.acc; phone.tv = !!m.tv;
+      updateInfo();
+      if (m.type === 'hello') {
+        if (!m.acc) toast('Ative o Serviço de Acessibilidade no celular para controlar', false);
+        applyStoredCfg();
+      }
+    } else if (m.type === 'status') {
+      toast(m.msg, m.ok);
+    }
+  }
+
+  function connect() {
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    ws = new WebSocket(proto + location.host + '/ws');
+    ws.binaryType = 'blob';
+    ws.onopen = function () { setConnected(true); };
+    ws.onclose = function () { setConnected(false); setTimeout(connect, 1500); };
+    ws.onmessage = function (ev) {
+      if (typeof ev.data === 'string') handleText(ev.data); else showFrame(ev.data);
+    };
+  }
+
+  // Mantém a conexão viva e atualiza o estado do celular.
+  setInterval(function () {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'status' }));
+  }, 5000);
+
+  // ---------------------------------------------------------------- Toque / deslize
+  function clamp(v) { return Math.min(1, Math.max(0, v)); }
+  function norm(cx, cy) {
+    var r = img.getBoundingClientRect();
+    return { x: clamp((cx - r.left) / r.width), y: clamp((cy - r.top) / r.height) };
+  }
+  function ripple(x, y) {
+    var d = document.createElement('div');
+    d.className = 'ripple';
+    d.style.left = x + 'px'; d.style.top = y + 'px';
+    document.body.appendChild(d);
+    setTimeout(function () { d.remove(); }, 500);
+  }
+
+  var start = null;
+  img.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    try { img.setPointerCapture(e.pointerId); } catch (_) {}
+    start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+  });
+  img.addEventListener('pointerup', function (e) {
+    if (!start || e.pointerId !== start.id) return;
+    e.preventDefault();
+    var dt = performance.now() - start.t;
+    var dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    var a = norm(start.x, start.y);
+    if (dist < 12) {
+      if (dt >= 550) send({ t: 'longpress', x: a.x, y: a.y, d: Math.min(Math.round(dt), 3000) });
+      else send({ t: 'tap', x: a.x, y: a.y });
+    } else {
+      var b = norm(e.clientX, e.clientY);
+      send({ t: 'swipe', x1: a.x, y1: a.y, x2: b.x, y2: b.y, d: Math.round(Math.min(Math.max(dt, 80), 2000)) });
+    }
+    ripple(start.x, start.y);
+    start = null;
+  });
+  img.addEventListener('pointercancel', function () { start = null; });
+  img.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  img.addEventListener('dragstart', function (e) { e.preventDefault(); });
+
+  // Roda do mouse (no PC) = rolar a tela.
+  var lastWheel = 0;
+  stage.addEventListener('wheel', function (e) {
+    if (!img.naturalWidth) return;
+    e.preventDefault();
+    var now = performance.now();
+    if (now - lastWheel < 300) return;
+    lastWheel = now;
+    var a = norm(e.clientX, e.clientY);
+    var dy = e.deltaY > 0 ? -0.25 : 0.25;
+    send({ t: 'swipe', x1: a.x, y1: a.y, x2: a.x, y2: clamp(a.y + dy), d: 250 });
+  }, { passive: false });
+
+  // ---------------------------------------------------------------- Botões
+  Array.prototype.forEach.call(document.querySelectorAll('[data-key]'), function (b) {
+    b.addEventListener('click', function () { vib(); send({ t: 'key', k: b.getAttribute('data-key') }); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-cmd]'), function (b) {
+    b.addEventListener('click', function () {
+      var c = JSON.parse(b.getAttribute('data-cmd'));
+      var question = b.getAttribute('data-confirm');
+      if (question && !window.confirm(question)) return;
+      vib();
+      send(c);
+    });
+  });
+
+  // ---------------------------------------------------------------- Teclado
+  var kb = $('#kb'), kbText = $('#kbText');
+  $('#kbBtn').addEventListener('click', function () {
+    vib();
+    kb.classList.toggle('hidden');
+    if (!kb.classList.contains('hidden')) {
+      send({ t: 'key', k: 'keyboard' });
+      kbText.focus();
+    }
+  });
+  function sendText() {
+    var v = kbText.value;
+    if (!v) return;
+    if (send({ t: 'text', v: v })) kbText.value = '';
+  }
+  $('#kbSend').addEventListener('click', sendText);
+  kbText.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (kbText.value) sendText(); else send({ t: 'enter' });
+    }
+  });
+  $('#kbBack').addEventListener('click', function () { send({ t: 'backspace' }); });
+  $('#kbEnter').addEventListener('click', function () { send({ t: 'enter' }); });
+  $('#kbClear').addEventListener('click', function () { send({ t: 'clear' }); });
+  $('#kbClose').addEventListener('click', function () { kb.classList.add('hidden'); });
+
+  // ---------------------------------------------------------------- Qualidade
+  var qSel = $('#q'), fpsSel = $('#fps'), sizeSel = $('#size');
+  function store(k, v) { try { localStorage.setItem('tvbox_' + k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem('tvbox_' + k); } catch (e) { return null; } }
+  function sendCfg() {
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ t: 'cfg', q: +qSel.value, fps: +fpsSel.value, size: +sizeSel.value }));
+    }
+  }
+  function applyStoredCfg() {
+    var q = load('q'), f = load('fps'), s = load('size');
+    if (q) qSel.value = q;
+    if (f) fpsSel.value = f;
+    if (s) sizeSel.value = s;
+    if (q || f || s) sendCfg();
+  }
+  [qSel, fpsSel, sizeSel].forEach(function (s) {
+    s.addEventListener('change', function () { store(s.id, s.value); sendCfg(); });
+  });
+
+  // ---------------------------------------------------------------- Tela cheia
+  $('#fullBtn').addEventListener('click', function () {
+    document.body.classList.add('full');
+    var el = document.documentElement;
+    if (el.requestFullscreen) { el.requestFullscreen().catch(function () {}); }
+  });
+  $('#exitFull').addEventListener('click', function () {
+    document.body.classList.remove('full');
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(function () {});
+    }
+  });
+  document.addEventListener('fullscreenchange', function () {
+    if (!document.fullscreenElement) document.body.classList.remove('full');
+  });
+
+  connect();
+})();
+</script>
+</body>
+</html>

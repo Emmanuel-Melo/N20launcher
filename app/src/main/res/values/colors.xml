@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_dark">#FF0B1020</color>
+    <color name="bg_light">#FF1B2547</color>
+    <color name="accent">#FF3D8BFF</color>
+    <color name="accent_dark">#FF2563EB</color>
+    <color name="focus_fill">#553D8BFF</color>
+    <color name="button_fill">#FF1F2A44</color>
+    <color name="button_stroke">#33FFFFFF</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="text_secondary">#FFA9B4D0</color>
+    <color name="ok_green">#FF22C55E</color>
+    <color name="ic_launcher_background">#FF10203F</color>
+</resources>
