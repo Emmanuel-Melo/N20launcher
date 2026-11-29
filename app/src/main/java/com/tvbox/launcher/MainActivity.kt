@@ -47,6 +47,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var serverDot: View
     private lateinit var btnTvMode: Button
     private lateinit var btnRestore: Button
+    private lateinit var btnOverlay: Button
     private lateinit var btnAccessibility: Button
     private lateinit var btnMirror: Button
     private lateinit var btnBattery: Button
@@ -254,6 +255,7 @@ class MainActivity : AppCompatActivity() {
         serverDot = findViewById(R.id.serverDot)
         btnTvMode = findViewById(R.id.btnTvMode)
         btnRestore = findViewById(R.id.btnRestore)
+        btnOverlay = findViewById(R.id.btnOverlay)
         btnAccessibility = findViewById(R.id.btnAccessibility)
         btnMirror = findViewById(R.id.btnMirror)
         btnBattery = findViewById(R.id.btnBattery)
@@ -283,6 +285,14 @@ class MainActivity : AppCompatActivity() {
     private fun setupShelfButtons() {
         btnTvMode.setOnClickListener { onDisplayButton(enable = true) }
         btnRestore.setOnClickListener { onDisplayButton(enable = false) }
+        btnOverlay.setOnClickListener {
+            if (LandscapeLock.canDrawOverlays(this)) {
+                toast(getString(R.string.toast_overlay_ok))
+                LandscapeLock.ensure(this)
+            } else {
+                safeStart(LandscapeLock.permissionIntent(this))
+            }
+        }
         btnAccessibility.setOnClickListener { showAccessibilityDialog() }
         btnMirror.setOnClickListener { toggleMirror() }
         btnBattery.setOnClickListener { showBatteryDialog() }
@@ -296,7 +306,7 @@ class MainActivity : AppCompatActivity() {
 
         // Leve crescimento dos botões em foco, no mesmo ritmo dos cartões.
         listOf(
-            btnTvMode, btnRestore, btnAccessibility, btnMirror,
+            btnTvMode, btnRestore, btnOverlay, btnAccessibility, btnMirror,
             btnBattery, btnScreenSaver, btnBrightness, btnSettings
         ).forEach { button ->
             button.setOnFocusChangeListener { v, hasFocus ->
@@ -523,6 +533,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnTvMode.setText(if (tv) R.string.btn_tv_mode_on else R.string.btn_tv_mode)
+        btnOverlay.setText(
+            if (LandscapeLock.canDrawOverlays(this)) R.string.btn_overlay_on
+            else R.string.btn_overlay_off
+        )
         btnAccessibility.setText(
             if (acc) R.string.btn_accessibility_on else R.string.btn_accessibility_off
         )

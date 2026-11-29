@@ -25,6 +25,10 @@
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Trava de paisagem global (overlay 0x0). Conceder pelo botão da Top Shelf ou:
+         adb shell appops set com.tvbox.launcher SYSTEM_ALERT_WINDOW allow -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- Lista todos os apps com atalho de abertura no seletor "+ Adicionar App" -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"

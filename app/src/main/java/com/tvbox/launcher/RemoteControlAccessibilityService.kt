@@ -40,10 +40,18 @@ class RemoteControlAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        // O serviço de acessibilidade mantém o processo vivo: reanexa a trava de paisagem.
+        LandscapeLock.ensure(this)
+        NavBarHider.reapplyIfTvMode(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Nenhum processamento de eventos é necessário; o serviço atua apenas sob comando.
+        // A cada app/janela aberto, reaplica a ocultação da barra e a trava de paisagem
+        // enquanto o Modo TV estiver ativo.
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            NavBarHider.reapplyIfTvMode(this)
+            LandscapeLock.ensure(this)
+        }
     }
 
     override fun onInterrupt() {

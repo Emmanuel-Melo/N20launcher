@@ -12,7 +12,12 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.lang.reflect.InvocationTargetException
 
 /**
- * Equivalente a "wm size 1080x1920 / wm density 240" e "wm size reset / wm density reset".
+ * Equivalente a "wm size 1080x1920 / wm density 213" e "wm size reset / wm density reset".
+ *
+ * O "wm size" é sempre informado na orientação natural do aparelho (retrato no Note 20):
+ * 1080x1920 em retrato vira 1920x1080 quando a tela gira para a horizontal, que é o que a
+ * [LandscapeLock] garante. Com 213 dpi a menor largura fica em ~811 dp, então os apps
+ * carregam o layout de tablet/TV em vez do layout estreito de celular.
  *
  * Ordem de tentativa:
  *  1. Reflexão em IWindowManager (exige WRITE_SECURE_SETTINGS concedida via adb).
@@ -25,7 +30,8 @@ object DisplayModeManager {
 
     const val TV_WIDTH = 1080
     const val TV_HEIGHT = 1920
-    const val TV_DENSITY = 240
+    /** tvdpi (213), a densidade oficial do Android TV 720p/1080p. */
+    const val TV_DENSITY = 213
 
     data class Result(val success: Boolean, val method: String, val message: String)
 
@@ -43,12 +49,25 @@ object DisplayModeManager {
 
     fun applyTvMode(context: Context): Result {
         val result = change(context, enable = true)
-        if (result.success) Prefs.setTvModeActive(context, true)
-        return result
+        if (!result.success) return result
+        Prefs.setTvModeActive(context, true)
+        val nav = NavBarHider.apply(context)
+        LandscapeLock.enable(context)
+        val extras = buildList {
+            if (!nav) add("barra de navegação não ocultada (falta WRITE_SECURE_SETTINGS)")
+            if (!LandscapeLock.canDrawOverlays(context)) {
+                add("trava de paisagem inativa (permita \"Sobrepor a outros apps\")")
+            }
+        }
+        return if (extras.isEmpty()) result
+        else result.copy(message = result.message + "\nAviso: " + extras.joinToString("; "))
     }
 
     fun restore(context: Context): Result {
         val result = change(context, enable = false)
+        // Barra e rotação voltam ao normal mesmo se o "wm reset" falhar.
+        NavBarHider.restore(context)
+        LandscapeLock.disable(context)
         if (result.success) Prefs.setTvModeActive(context, false)
         return result
     }

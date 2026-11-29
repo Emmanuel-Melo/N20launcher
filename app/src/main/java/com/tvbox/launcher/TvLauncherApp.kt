@@ -7,5 +7,7 @@ class TvLauncherApp : Application() {
         super.onCreate()
         // Monitora o cabo HDMI para restaurar a tela original automaticamente ao desconectar.
         HdmiMonitor.register(this)
+        // Processo recriado com o Modo TV ativo: volta a travar a tela na horizontal.
+        LandscapeLock.ensure(this)
     }
 }

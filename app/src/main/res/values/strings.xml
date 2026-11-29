@@ -10,6 +10,9 @@
     <string name="btn_tv_mode">Modo TV 1080p</string>
     <string name="btn_tv_mode_on">Modo TV ✓</string>
     <string name="btn_restore">Restaurar tela</string>
+    <string name="btn_overlay_off">Trava paisagem</string>
+    <string name="btn_overlay_on">Trava paisagem ✓</string>
+    <string name="toast_overlay_ok">Permissão \"Sobrepor a outros apps\" concedida ✓ — a trava de paisagem é aplicada junto com o Modo TV</string>
     <string name="btn_accessibility_off">Acessibilidade</string>
     <string name="btn_accessibility_on">Acessibilidade ✓</string>
     <string name="btn_mirror_start">Espelhamento</string>
@@ -63,7 +66,7 @@
     <string name="dlg_battery_msg">Status atual: %1$s\n\nPara a Samsung não suspender o servidor:\n1. Toque em \"Remover otimização\" e confirme.\n2. Toque em \"Suspensão profunda (Samsung)\" → Limites de uso em segundo plano → remova o TV Box de \"Apps em suspensão profunda\" e adicione em \"Apps que nunca entram em suspensão\".</string>
 
     <string name="dlg_secure_title">Permissão WRITE_SECURE_SETTINGS</string>
-    <string name="dlg_secure_msg">Para mudar a resolução sem root, conceda a permissão uma única vez pelo computador (Depuração USB ativa):\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\n\nAlternativa manual:\nadb shell wm size 1080x1920\nadb shell wm density 240\n\nPara voltar:\nadb shell wm size reset\nadb shell wm density reset</string>
+    <string name="dlg_secure_msg">Para mudar a resolução sem root, conceda a permissão uma única vez pelo computador (Depuração USB ativa):\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\n\nAlternativa manual:\nadb shell wm size 1080x1920\nadb shell wm density 213\n\nPara voltar:\nadb shell wm size reset\nadb shell wm density reset</string>
 
     <string name="display_applying">Aplicando alteração de tela…</string>
     <string name="display_failed_title">Não foi possível alterar a tela</string>

@@ -91,6 +91,8 @@ class MirrorService : Service(), MirrorWebServer.Listener {
         super.onCreate()
         createChannel()
         commandHandler = CommandHandler(this) { capturer }
+        // Trava de paisagem global (overlay 0x0) enquanto o Modo TV estiver ativo.
+        LandscapeLock.ensure(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

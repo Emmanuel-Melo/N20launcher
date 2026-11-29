@@ -40,7 +40,7 @@ cadastre em **Settings → Secrets and variables → Actions** os secrets
    ```
    adb shell pm grant com.tvbox.launcher android.permission.WRITE_SECURE_SETTINGS
    ```
-   Equivalente manual: `adb shell wm size 1080x1920` e `adb shell wm density 240`
+   Equivalente manual: `adb shell wm size 1080x1920` e `adb shell wm density 213`
    (restaurar: `adb shell wm size reset` e `adb shell wm density reset`).
 4. **Brilho mínimo AMOLED**: botão *Permitir Ajuste de Brilho* → ativar "Modificar configurações do sistema".
 5. **Bateria**: botão *Liberar Otimização de Bateria* → *Remover otimização* e depois

@@ -144,6 +144,12 @@
                         android:text="@string/btn_restore" />
 
                     <Button
+                        android:id="@+id/btnOverlay"
+                        style="@style/ShelfButton"
+                        android:drawableStart="@drawable/ic_shelf_rotate"
+                        android:text="@string/btn_overlay_off" />
+
+                    <Button
                         android:id="@+id/btnAccessibility"
                         style="@style/ShelfButton"
                         android:drawableStart="@drawable/ic_shelf_accessibility"
